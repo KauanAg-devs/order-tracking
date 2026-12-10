@@ -1,0 +1,94 @@
+@page "/orders/new"
+@inject OrdersApiClient Api
+
+<PageTitle>Novo pedido</PageTitle>
+
+<h1>Novo pedido</h1>
+
+@if (created is not null)
+{
+    <div class="alert alert-success">
+        Pedido enviado para processamento.
+        <a href="/orders/@created.Id">Acompanhar o pedido @(created.Id.ToString()[..8])…</a>
+    </div>
+}
+
+@if (error is not null)
+{
+    <div class="alert alert-error">@error</div>
+}
+
+<EditForm Model="model" OnValidSubmit="SubmitAsync" FormName="new-order" class="card form">
+    <DataAnnotationsValidator />
+
+    <label>
+        Cliente
+        <InputText @bind-Value="model.Cliente" placeholder="Nome do cliente" />
+        <ValidationMessage For="() => model.Cliente" />
+    </label>
+
+    <label>
+        Valor (R$)
+        <InputNumber @bind-Value="model.Valor" step="0.01" min="0.01" />
+        <ValidationMessage For="() => model.Valor" />
+    </label>
+
+    <label>
+        Data do pedido
+        <InputDate @bind-Value="model.DataPedido" Type="InputDateType.DateTimeLocal" />
+        <ValidationMessage For="() => model.DataPedido" />
+    </label>
+
+    @foreach (var (field, messages) in serverErrors)
+    {
+        foreach (var message in messages)
+        {
+            <div class="validation-message">@field: @message</div>
+        }
+    }
+
+    <div class="actions">
+        <button type="submit" class="btn btn-primary" disabled="@submitting">
+            @(submitting ? "Enviando..." : "Cadastrar pedido")
+        </button>
+        <a class="btn btn-secondary" href="/">Cancelar</a>
+    </div>
+</EditForm>
+
+@code {
+    private CreateOrderModel model = new();
+    private OrderDto? created;
+    private string? error;
+    private bool submitting;
+    private IDictionary<string, string[]> serverErrors = new Dictionary<string, string[]>();
+
+    private async Task SubmitAsync()
+    {
+        submitting = true;
+        error = null;
+        created = null;
+        serverErrors = new Dictionary<string, string[]>();
+
+        try
+        {
+            var result = await Api.CreateAsync(model);
+            if (result.Succeeded)
+            {
+                created = result.Order;
+                model = new CreateOrderModel();
+            }
+            else
+            {
+                serverErrors = result.Errors;
+            }
+        }
+        catch (Exception ex)
+        {
+            error = $"Não foi possível enviar o pedido: {ex.Message}";
+        }
+        finally
+        {
+            submitting = false;
+        }
+    }
+}

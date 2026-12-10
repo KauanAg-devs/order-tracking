@@ -1,0 +1,117 @@
+@page "/orders/{Id:guid}"
+@implements IDisposable
+@inject OrdersApiClient Api
+
+<PageTitle>Pedido</PageTitle>
+
+<h1>Pedido</h1>
+
+@if (error is not null)
+{
+    <div class="alert alert-error">@error</div>
+}
+
+@if (loading && order is null)
+{
+    <p class="muted">Carregando...</p>
+}
+else if (order is null)
+{
+    <div class="empty">
+        <p>Pedido não encontrado.</p>
+        <a href="/">Voltar para a lista</a>
+    </div>
+}
+else
+{
+    <div class="card details">
+        <dl>
+            <dt>Id</dt>
+            <dd class="mono">@order.Id</dd>
+            <dt>Cliente</dt>
+            <dd>@order.Cliente</dd>
+            <dt>Valor</dt>
+            <dd>@order.Valor.ToString("C", PtBr)</dd>
+            <dt>Data do pedido</dt>
+            <dd>@order.DataPedido.ToLocalTime().ToString("dd/MM/yyyy HH:mm", PtBr)</dd>
+            <dt>Status</dt>
+            <dd>
+                <StatusBadge Order="order" />
+                @if (order.IsPending)
+                {
+                    <span class="muted"> atualizando automaticamente…</span>
+                }
+            </dd>
+        </dl>
+    </div>
+    <p><a href="/">← Voltar para a lista</a></p>
+}
+
+@code {
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    [Parameter] public Guid Id { get; set; }
+
+    private OrderDto? order;
+    private string? error;
+    private bool loading = true;
+    private readonly CancellationTokenSource cts = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // Rastreio em "tempo real": enquanto o pedido estiver na fila, consulta a API periodicamente.
+        if (firstRender && RendererInfo.IsInteractive)
+            _ = PollWhilePendingAsync(cts.Token);
+    }
+
+    private async Task PollWhilePendingAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        try
+        {
+            for (var i = 0; i < 60 && await timer.WaitForNextTickAsync(cancellationToken); i++)
+            {
+                if (order is not null && !order.IsPending)
+                    return;
+
+                await LoadAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Componente descartado.
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            order = await Api.GetAsync(Id, cts.Token);
+            error = null;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            error = $"Não foi possível consultar o pedido: {ex.Message}";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        cts.Cancel();
+        cts.Dispose();
+    }
+}

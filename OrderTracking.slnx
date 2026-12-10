@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OrderTracking.Domain/OrderTracking.Domain.csproj" />
+    <Project Path="src/OrderTracking.Application/OrderTracking.Application.csproj" />
+    <Project Path="src/OrderTracking.Infrastructure/OrderTracking.Infrastructure.csproj" />
+    <Project Path="src/OrderTracking.ServiceDefaults/OrderTracking.ServiceDefaults.csproj" />
+    <Project Path="src/OrderTracking.Api/OrderTracking.Api.csproj" />
+    <Project Path="src/OrderTracking.Worker/OrderTracking.Worker.csproj" />
+    <Project Path="src/OrderTracking.Web/OrderTracking.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OrderTracking.Tests/OrderTracking.Tests.csproj" />
+  </Folder>
+</Solution>

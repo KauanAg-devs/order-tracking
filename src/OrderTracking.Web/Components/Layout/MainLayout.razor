@@ -1,0 +1,21 @@
+@inherits LayoutComponentBase
+
+<header class="topbar">
+    <div class="container topbar-inner">
+        <a class="brand" href="/">Rastreio de Pedidos</a>
+        <nav>
+            <NavLink href="/" Match="NavLinkMatch.All">Pedidos</NavLink>
+            <NavLink href="/orders/new">Novo pedido</NavLink>
+        </nav>
+    </div>
+</header>
+
+<main class="container">
+    @Body
+</main>
+
+<div id="blazor-error-ui" data-nosnippet>
+    Ocorreu um erro inesperado.
+    <a href="." class="reload">Recarregar</a>
+    <span class="dismiss">✕</span>
+</div>

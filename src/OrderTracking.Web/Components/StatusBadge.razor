@@ -1,0 +1,6 @@
+<span class="badge @(Order.IsPending ? "badge-pending" : "badge-ok")">@Order.StatusLabel</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public OrderDto Order { get; set; } = default!;
+}

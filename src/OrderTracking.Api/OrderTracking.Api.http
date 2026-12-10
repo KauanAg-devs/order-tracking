@@ -1,0 +1,30 @@
+@api = http://localhost:5000
+
+### Criar pedido (Id e DataPedido opcionais)
+POST {{api}}/orders
+Content-Type: application/json
+
+{
+  "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "cliente": "Maria Silva",
+  "valor": 199.90,
+  "dataPedido": "2026-12-10T14:30:00Z"
+}
+
+### Pedido inválido (400 ValidationProblem)
+POST {{api}}/orders
+Content-Type: application/json
+
+{
+  "cliente": "",
+  "valor": 0
+}
+
+### Consultar pedido por Id
+GET {{api}}/orders/3fa85f64-5717-4562-b3fc-2c963f66afa6
+
+### Listar pedidos
+GET {{api}}/orders?page=1&pageSize=20
+
+### Health check
+GET {{api}}/health

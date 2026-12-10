@@ -1,0 +1,109 @@
+# Sobe toda a solução:  docker compose up --build
+#   Frontend (Blazor) ........ http://localhost:3000
+#   API + Scalar (OpenAPI) ... http://localhost:5000/scalar
+#   RabbitMQ Management ...... http://localhost:15672  (guest/guest)
+#   Aspire Dashboard (OTel) .. http://localhost:18888  (logs, traces, métricas)
+#
+# Credenciais abaixo são apenas para ambiente local de desenvolvimento.
+
+x-sql-connection: &sql-connection "Server=sqlserver,1433;Database=OrderTracking;User Id=sa;Password=OrderTracking@2026;TrustServerCertificate=True"
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "OrderTracking@2026"
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'OrderTracking@2026' -C -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mongodb:
+    image: mongo:8
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  aspire-dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:latest
+    environment:
+      DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+      ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+    ports:
+      - "18888:18888"   # UI
+      - "4317:18889"    # OTLP gRPC (para rodar os serviços fora do docker)
+
+  api:
+    build:
+      context: .
+      dockerfile: src/OrderTracking.Api/Dockerfile
+    environment:
+      ConnectionStrings__SqlServer: *sql-connection
+      Mongo__ConnectionString: "mongodb://mongodb:27017"
+      RabbitMq__HostName: "rabbitmq"
+      RabbitMq__ClientName: "orders-api"
+      OTEL_SERVICE_NAME: "orders-api"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://aspire-dashboard:18889"
+    ports:
+      - "5000:8080"
+    depends_on:
+      sqlserver: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      mongodb: { condition: service_healthy }
+
+  worker:
+    build:
+      context: .
+      dockerfile: src/OrderTracking.Worker/Dockerfile
+    environment:
+      ConnectionStrings__SqlServer: *sql-connection
+      Mongo__ConnectionString: "mongodb://mongodb:27017"
+      RabbitMq__HostName: "rabbitmq"
+      RabbitMq__ClientName: "orders-worker"
+      OTEL_SERVICE_NAME: "orders-worker"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://aspire-dashboard:18889"
+    depends_on:
+      sqlserver: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      mongodb: { condition: service_healthy }
+
+  web:
+    build:
+      context: .
+      dockerfile: src/OrderTracking.Web/Dockerfile
+    environment:
+      OrdersApi__BaseUrl: "http://api:8080/"
+      OTEL_SERVICE_NAME: "orders-web"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://aspire-dashboard:18889"
+    ports:
+      - "3000:8080"
+    depends_on:
+      - api
+
+volumes:
+  sqlserver-data:
+  mongo-data:

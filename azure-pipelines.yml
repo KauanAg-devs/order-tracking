@@ -1,0 +1,129 @@
+# CI/CD no Azure DevOps
+#
+#  CI  (todo push/PR):  restore -> build -> testes (com cobertura) -> publica resultados
+#  CD  (somente main):  build + push das imagens Docker no Azure Container Registry
+#                       -> deploy no Azure Container Apps
+#
+# Pré-requisitos no Azure DevOps (Project settings > Service connections / Pipelines > Library):
+#  - Service connection Docker Registry  -> nome em  $(acrServiceConnection)
+#  - Service connection Azure Resource Manager -> nome em $(azureServiceConnection)
+#  - Variáveis: acrLoginServer, resourceGroup, containerAppApi, containerAppWorker, containerAppWeb
+
+trigger:
+  branches:
+    include: [ main, develop ]
+
+pr:
+  branches:
+    include: [ main, develop ]
+
+variables:
+  buildConfiguration: 'Release'
+  dotnetVersion: '10.0.x'
+  imageTag: '$(Build.BuildId)'
+  acrServiceConnection: 'acr-connection'
+  azureServiceConnection: 'azure-connection'
+  acrLoginServer: 'myregistry.azurecr.io'
+  resourceGroup: 'rg-order-tracking'
+  containerAppApi: 'ca-orders-api'
+  containerAppWorker: 'ca-orders-worker'
+  containerAppWeb: 'ca-orders-web'
+
+stages:
+  # ---------------------------------------------------------------- CI
+  - stage: Build
+    displayName: 'Build & Test'
+    jobs:
+      - job: BuildTest
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - task: UseDotNet@2
+            displayName: 'Instalar .NET $(dotnetVersion)'
+            inputs:
+              packageType: 'sdk'
+              version: '$(dotnetVersion)'
+
+          - script: dotnet restore OrderTracking.slnx
+            displayName: 'Restore'
+
+          - script: dotnet build OrderTracking.slnx -c $(buildConfiguration) --no-restore
+            displayName: 'Build'
+
+          - script: >
+              dotnet test OrderTracking.slnx -c $(buildConfiguration) --no-build
+              --logger trx --results-directory $(Agent.TempDirectory)/tests
+              --collect:"XPlat Code Coverage"
+            displayName: 'Testes unitários e de integração'
+
+          - task: PublishTestResults@2
+            displayName: 'Publicar resultados dos testes'
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: 'VSTest'
+              testResultsFiles: '$(Agent.TempDirectory)/tests/**/*.trx'
+
+          - task: PublishCodeCoverageResults@2
+            displayName: 'Publicar cobertura'
+            condition: succeededOrFailed()
+            inputs:
+              summaryFileLocation: '$(Agent.TempDirectory)/tests/**/coverage.cobertura.xml'
+
+  # ---------------------------------------------------------------- Docker
+  - stage: Docker
+    displayName: 'Build & Push das imagens'
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: Images
+        pool:
+          vmImage: 'ubuntu-latest'
+        strategy:
+          matrix:
+            api:
+              imageName: 'orders-api'
+              dockerfile: 'src/OrderTracking.Api/Dockerfile'
+            worker:
+              imageName: 'orders-worker'
+              dockerfile: 'src/OrderTracking.Worker/Dockerfile'
+            web:
+              imageName: 'orders-web'
+              dockerfile: 'src/OrderTracking.Web/Dockerfile'
+        steps:
+          - task: Docker@2
+            displayName: 'Build & push $(imageName)'
+            inputs:
+              containerRegistry: '$(acrServiceConnection)'
+              repository: '$(imageName)'
+              command: 'buildAndPush'
+              Dockerfile: '$(dockerfile)'
+              buildContext: '$(Build.SourcesDirectory)'
+              tags: |
+                $(imageTag)
+                latest
+
+  # ---------------------------------------------------------------- CD
+  - stage: Deploy
+    displayName: 'Deploy no Azure Container Apps'
+    dependsOn: Docker
+    condition: succeeded()
+    jobs:
+      - deployment: DeployProd
+        environment: 'production'
+        pool:
+          vmImage: 'ubuntu-latest'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AzureCLI@2
+                  displayName: 'Atualizar Container Apps'
+                  inputs:
+                    azureSubscription: '$(azureServiceConnection)'
+                    scriptType: 'bash'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      set -e
+                      az containerapp update -n $(containerAppApi)    -g $(resourceGroup) --image $(acrLoginServer)/orders-api:$(imageTag)
+                      az containerapp update -n $(containerAppWorker) -g $(resourceGroup) --image $(acrLoginServer)/orders-worker:$(imageTag)
+                      az containerapp update -n $(containerAppWeb)    -g $(resourceGroup) --image $(acrLoginServer)/orders-web:$(imageTag)

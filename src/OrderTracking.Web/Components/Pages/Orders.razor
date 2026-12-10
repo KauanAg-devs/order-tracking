@@ -1,0 +1,86 @@
+@page "/"
+@inject OrdersApiClient Api
+
+<PageTitle>Pedidos</PageTitle>
+
+<div class="page-header">
+    <h1>Pedidos</h1>
+    <div class="actions">
+        <button class="btn btn-secondary" @onclick="LoadAsync" disabled="@loading">
+            @(loading ? "Atualizando..." : "Atualizar")
+        </button>
+        <a class="btn btn-primary" href="/orders/new">Novo pedido</a>
+    </div>
+</div>
+
+@if (error is not null)
+{
+    <div class="alert alert-error">@error</div>
+}
+
+@if (orders is null)
+{
+    <p class="muted">Carregando...</p>
+}
+else if (orders.Count == 0)
+{
+    <div class="empty">
+        <p>Nenhum pedido processado ainda.</p>
+        <a class="btn btn-primary" href="/orders/new">Cadastrar o primeiro pedido</a>
+    </div>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Id</th>
+                <th>Cliente</th>
+                <th class="num">Valor</th>
+                <th>Data do pedido</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var order in orders)
+            {
+                <tr>
+                    <td><a href="/orders/@order.Id" class="mono">@(order.Id.ToString()[..8])…</a></td>
+                    <td>@order.Cliente</td>
+                    <td class="num">@order.Valor.ToString("C", PtBr)</td>
+                    <td>@order.DataPedido.ToLocalTime().ToString("dd/MM/yyyy HH:mm", PtBr)</td>
+                    <td><StatusBadge Order="order" /></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    private IReadOnlyList<OrderDto>? orders;
+    private string? error;
+    private bool loading;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            orders = await Api.ListAsync();
+        }
+        catch (Exception ex)
+        {
+            error = $"Não foi possível carregar os pedidos: {ex.Message}";
+            orders ??= [];
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}
