@@ -97,6 +97,7 @@ services:
       dockerfile: src/OrderTracking.Web/Dockerfile
     environment:
       OrdersApi__BaseUrl: "http://api:8080/"
+      TZ: "America/Sao_Paulo"   # Blazor Server renderiza no servidor: exibe datas no fuso local
       OTEL_SERVICE_NAME: "orders-web"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://aspire-dashboard:18889"
     ports:
