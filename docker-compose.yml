@@ -100,6 +100,8 @@ services:
       TZ: "America/Sao_Paulo"   # Blazor Server renderiza no servidor: exibe datas no fuso local
       OTEL_SERVICE_NAME: "orders-web"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://aspire-dashboard:18889"
+    volumes:
+      - web-keys:/keys
     ports:
       - "3000:8080"
     depends_on:
@@ -108,3 +110,4 @@ services:
 volumes:
   sqlserver-data:
   mongo-data:
+  web-keys:
